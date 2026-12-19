@@ -1,0 +1,264 @@
+/*
+Copyright 2026 Element Creations Ltd.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React, { type JSX, useContext, useEffect, useMemo, useRef } from "react";
+import { logger as rootLogger } from "matrix-js-sdk/src/logger";
+import { MsgType } from "matrix-js-sdk/src/matrix";
+import {
+    EventContentBodyView,
+    TextualBodyView,
+    type TextualBodyContentElement,
+    useCreateAutoDisposedViewModel,
+    MediaPreviewGroupPreview,
+    useViewModel,
+} from "@element-hq/web-shared-components";
+import { type UrlPreview } from "shared-types";
+
+import { type IBodyProps } from "./IBodyProps";
+import RoomContext from "../../../contexts/RoomContext";
+import { useMatrixClientContext } from "../../../contexts/MatrixClientContext";
+import { useMediaVisible } from "../../../hooks/useMediaVisible";
+import { TextualBodyViewModel } from "../../../viewmodels/room/timeline/event-tile/body/TextualBodyViewModel";
+import { EventContentBodyViewModel } from "../../../viewmodels/message-body/EventContentBodyViewModel";
+import { getParentEventId } from "../../../utils/Reply";
+import Modal from "../../../Modal";
+import PosthogTrackers from "../../../PosthogTrackers";
+import ImageView from "../elements/ImageView";
+import {
+    UrlPreviewGroupViewModel,
+    type UrlPreviewKind,
+} from "../../../viewmodels/message-body/UrlPreviewGroupViewModel";
+import PlatformPeg from "../../../PlatformPeg";
+import { useSettingValue } from "../../../hooks/useSettings";
+import { UrlPreviewMediaGroupViewModel } from "../../../viewmodels/message-body/UrlPreviewMediaGroupViewModel";
+import { EditMessageComposerWrapper } from "../rooms/EditMessageComposerWrapper";
+import { ModuleApi } from "../../../modules/Api";
+
+const logger = rootLogger.getChild("TextualBodyFactory");
+
+function getTextualBodyClassName(msgtype: MsgType | undefined): string {
+    if (msgtype === MsgType.Notice) {
+        return "mx_MNoticeBody mx_EventTile_content";
+    }
+
+    if (msgtype === MsgType.Emote) {
+        return "mx_MEmoteBody mx_EventTile_content";
+    }
+
+    if ([MsgType.Image, MsgType.File, MsgType.Audio, MsgType.Video].includes(msgtype as MsgType)) {
+        return "mx_MTextBody mx_EventTile_caption";
+    }
+
+    return "mx_MTextBody mx_EventTile_content";
+}
+
+export function TextualBodyFactory(props: Readonly<IBodyProps>): JSX.Element {
+    const roomContext = useContext(RoomContext);
+    const client = useMatrixClientContext();
+    const [mediaVisible] = useMediaVisible(props.mxEvent);
+    const content = props.mxEvent.getContent();
+    const isEmote = content.msgtype === MsgType.Emote;
+    const willHaveWrapper = !!props.replacingEventId || !!props.isSeeingThroughMessageHiddenForModeration || isEmote;
+    const stripReply = !props.mxEvent.replacingEvent() && !!getParentEventId(props.mxEvent);
+    const contentRef = useRef<TextualBodyContentElement>(null);
+
+    const e2eeBundledUrlPreviewsOnly = useSettingValue("urlPreviewsEnabled_e2ee_bundled_only");
+    const urlPreviewKind: UrlPreviewKind =
+        roomContext.isRoomEncrypted && e2eeBundledUrlPreviewsOnly ? "bundledonly" : "preferbundled";
+
+    const textualBodyVm = useCreateAutoDisposedViewModel(
+        () =>
+            new TextualBodyViewModel({
+                id: props.id,
+                mxEvent: props.mxEvent,
+                highlightLink: props.highlightLink,
+                replacingEventId: props.replacingEventId,
+                isSeeingThroughMessageHiddenForModeration: props.isSeeingThroughMessageHiddenForModeration,
+                timelineRenderingType: roomContext.timelineRenderingType,
+            }),
+    );
+
+    const eventContentBodyVm = useCreateAutoDisposedViewModel(
+        () =>
+            new EventContentBodyViewModel({
+                as: willHaveWrapper ? "span" : "div",
+                includeDir: false,
+                mxEvent: props.mxEvent,
+                content,
+                stripReply,
+                linkify: true,
+                highlights: props.highlights,
+                renderTooltipsForAmbiguousLinks: true,
+                renderKeywordPills: true,
+                renderMentionPills: true,
+                renderCodeBlocks: true,
+                renderSpoilers: true,
+                client: roomContext.room?.client ?? client ?? null,
+            }),
+    );
+
+    const urlPreviewVm = useCreateAutoDisposedViewModel(
+        () =>
+            new UrlPreviewGroupViewModel({
+                client,
+                mxEvent: props.mxEvent,
+                mediaVisible,
+                moduleUrlPreviewApi: ModuleApi.instance.urlPreviews,
+                onImageClicked: (preview: UrlPreview): void => {
+                    if (!preview.image?.imageFull) {
+                        return;
+                    }
+
+                    Modal.createDialog(
+                        ImageView,
+                        {
+                            src: preview.image.imageFull,
+                            width: preview.image.width,
+                            height: preview.image.height,
+                            name: preview.title,
+                            fileSize: preview.image.fileSize,
+                            link: preview.link,
+                        },
+                        "mx_Dialog_lightbox",
+                        undefined,
+                        true,
+                    );
+                },
+                visible: props.showUrlPreview ?? false,
+                showTooltips: PlatformPeg.get()?.needsUrlTooltips() ?? true,
+                urlPreviewKind,
+            }),
+    );
+
+    const { previews, totalPreviewCount, previewsLimited, overPreviewLimit } = useViewModel(urlPreviewVm);
+
+    // Memoised because it feeds the media preview view model from an effect: a fresh object on every
+    // render would notify subscribers on every render.
+    const collapse = useMemo(
+        () =>
+            overPreviewLimit
+                ? {
+                      collapsed: previewsLimited,
+                      hiddenCount: totalPreviewCount - previews.length,
+                      onToggle: () => void urlPreviewVm.onTogglePreviewLimit(),
+                  }
+                : undefined,
+        [overPreviewLimit, previewsLimited, totalPreviewCount, previews.length, urlPreviewVm],
+    );
+
+    const mediaPreviewVm = useCreateAutoDisposedViewModel(
+        () =>
+            new UrlPreviewMediaGroupViewModel({
+                previews,
+                collapse,
+                mxEvent: props.mxEvent,
+                moduleUrlPreviewApi: ModuleApi.instance.urlPreviews,
+            }),
+    );
+
+    useEffect(() => {
+        textualBodyVm.setId(props.id);
+    }, [props.id, textualBodyVm]);
+
+    useEffect(() => {
+        textualBodyVm.setEvent(props.mxEvent);
+    }, [props.mxEvent, textualBodyVm]);
+
+    useEffect(() => {
+        textualBodyVm.setHighlightLink(props.highlightLink);
+    }, [props.highlightLink, textualBodyVm]);
+
+    useEffect(() => {
+        textualBodyVm.setReplacingEventId(props.replacingEventId);
+    }, [props.replacingEventId, textualBodyVm]);
+
+    useEffect(() => {
+        textualBodyVm.setIsSeeingThroughMessageHiddenForModeration(props.isSeeingThroughMessageHiddenForModeration);
+    }, [props.isSeeingThroughMessageHiddenForModeration, textualBodyVm]);
+
+    useEffect(() => {
+        textualBodyVm.setTimelineRenderingType(roomContext.timelineRenderingType);
+    }, [roomContext.timelineRenderingType, textualBodyVm]);
+
+    useEffect(() => {
+        eventContentBodyVm.setEventContent(props.mxEvent, content);
+    }, [content, props.mxEvent, eventContentBodyVm]);
+
+    useEffect(() => {
+        eventContentBodyVm.setStripReply(stripReply);
+    }, [stripReply, eventContentBodyVm]);
+
+    useEffect(() => {
+        eventContentBodyVm.setAs(willHaveWrapper ? "span" : "div");
+    }, [willHaveWrapper, eventContentBodyVm]);
+
+    useEffect(() => {
+        eventContentBodyVm.setHighlights(props.highlights);
+    }, [props.highlights, eventContentBodyVm]);
+
+    useEffect(() => {
+        const eventElement = contentRef.current;
+        if (!eventElement) {
+            return;
+        }
+
+        void urlPreviewVm.updateEventElement(eventElement).catch((error) => {
+            logger.warn("UrlPreviewViewModel failed to updateEventElement", error);
+        });
+    }, [
+        props.mxEvent,
+        props.highlights,
+        props.replacingEventId,
+        props.isSeeingThroughMessageHiddenForModeration,
+        urlPreviewVm,
+    ]);
+
+    useEffect(() => {
+        void urlPreviewVm.updateUrlPreviewVisible(props.showUrlPreview ?? false).catch((error) => {
+            logger.warn("UrlPreviewViewModel failed to updateUrlPreviewVisible", error);
+        });
+    }, [props.showUrlPreview, urlPreviewVm]);
+
+    useEffect(() => {
+        void urlPreviewVm.updateMediaVisible(mediaVisible).catch((error) => {
+            logger.warn("UrlPreviewViewModel failed to updateMediaVisible", error);
+        });
+    }, [mediaVisible, urlPreviewVm]);
+
+    useEffect(() => {
+        mediaPreviewVm.setPreviews({ previews, collapse, mxEvent: props.mxEvent });
+    }, [previews, collapse, props.mxEvent, mediaPreviewVm]);
+
+    useEffect(() => {
+        if (previews.length === 0) {
+            return;
+        }
+
+        PosthogTrackers.instance.trackUrlPreview(props.mxEvent.getId()!, props.mxEvent.isEncrypted(), previews);
+    }, [props.mxEvent, previews]);
+
+    if (props.editState) {
+        return (
+            <EditMessageComposerWrapper
+                editState={props.editState}
+                className="mx_EventTile_content"
+                mxClient={client}
+                showUrlPreview={props.showUrlPreview ?? false}
+            />
+        );
+    }
+
+    return (
+        <TextualBodyView
+            vm={textualBodyVm}
+            body={<EventContentBodyView vm={eventContentBodyVm} as={willHaveWrapper ? "span" : "div"} />}
+            bodyRef={contentRef}
+            urlPreviews={<MediaPreviewGroupPreview vm={mediaPreviewVm} className="mx_TextualBody_urlPreviews" />}
+            className={getTextualBodyClassName(content.msgtype as MsgType | undefined)}
+        />
+    );
+}

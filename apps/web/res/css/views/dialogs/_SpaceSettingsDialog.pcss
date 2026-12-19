@@ -1,0 +1,28 @@
+/*
+Copyright 2024 New Vector Ltd.
+Copyright 2021 The Matrix.org Foundation C.I.C.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE files in the repository root for full details.
+*/
+
+.mx_SpaceSettingsDialog {
+    color: $primary-content;
+
+    .mx_ToggleSwitch {
+        display: inline-block;
+        vertical-align: middle;
+        margin-left: 16px;
+    }
+
+    .mx_AccessibleButton_hasKind {
+        &.mx_AccessibleButton_kind_link {
+            font: var(--cpd-font-body-md-semibold);
+            margin: 7px 18px;
+
+            &.mx_SettingsTab_showAdvanced {
+                margin: 18px 0;
+            }
+        }
+    }
+}

@@ -11,11 +11,12 @@ runs:
     using: composite
     steps:
         - name: Download release tarball
-          uses: robinraju/release-downloader@daf26c55d821e836577a15f77d86ddc078948b05 # v1
-          with:
-              tag: ${{ inputs.tag }}
-              fileName: element-*.tar.gz*
-              out-file-path: ${{ runner.temp }}/download-verify-element-tarball
+          shell: bash
+          run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "element-*.tar.gz*" --dir "$OUT_DIR"
+          env:
+              GH_TOKEN: ${{ github.token }}
+              TAG: ${{ inputs.tag }}
+              OUT_DIR: ${{ runner.temp }}/download-verify-element-tarball
 
         - name: Verify tarball
           shell: bash
@@ -31,7 +32,9 @@ runs:
 
         - name: Move webapp to out-file-path
           shell: bash
-          run: mv ${{ runner.temp }}/download-verify-element-tarball/webapp ${{ inputs.out-file-path }}
+          run: mv ${{ runner.temp }}/download-verify-element-tarball/webapp "$OUT_PATH"
+          env:
+              OUT_PATH: ${{ inputs.out-file-path }}
 
         - name: Clean up temp directory
           shell: bash

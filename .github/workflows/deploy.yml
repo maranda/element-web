@@ -26,7 +26,11 @@ permissions: {}
 jobs:
     deploy:
         name: "Deploy to Cloudflare Pages"
-        runs-on: ubuntu-24.04
+        # Run if it's NOT a release, OR if it is a release and does NOT start with 'module/'
+        if: |
+            github.event_name != 'release' ||
+            !startsWith(github.event.release.tag_name, 'module/')
+        runs-on: ubuntu-26.04
         environment: ${{ inputs.site || 'staging.element.io' }}
         permissions:
             checks: read
@@ -34,7 +38,14 @@ jobs:
         env:
             SITE: ${{ inputs.site || 'staging.element.io' }}
         steps:
-            - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+              with:
+                  cache: true
+                  install: false
 
             - name: Load GPG key
               run: |
@@ -54,13 +65,13 @@ jobs:
             - name: Download current version for its old bundles
               id: current_download
               if: steps.current_version.outputs.version != github.ref_name
-              uses: ./.github/actions/download-verify-element-tarball
+              uses: $/.github/actions/download-verify-element-tarball
               with:
                   tag: v${{ steps.current_version.outputs.version }}
                   out-file-path: _current_version
 
             - name: Download target version
-              uses: ./.github/actions/download-verify-element-tarball
+              uses: $/.github/actions/download-verify-element-tarball
               with:
                   tag: ${{ github.ref_name }}
                   out-file-path: _deploy
@@ -70,7 +81,7 @@ jobs:
               run: cp -vnpr _current_version/bundles/* _deploy/bundles/
 
             - name: Copy config
-              run: cp element.io/app/config.json _deploy/config.json
+              run: cp apps/web/element.io/app/config.json _deploy/config.json
 
             - name: Populate 404.html
               run: echo "404 Not Found" > _deploy/404.html
@@ -89,11 +100,9 @@ jobs:
                   check-regexp: ^((?!SonarCloud|SonarQube|issue|board|label|Release|prepare|GitHub Pages).)*$
 
             - name: Deploy to Cloudflare Pages
-              uses: cloudflare/pages-action@f0a1cd58cd66095dee69bfa18fa5efd1dde93bca # v1
+              uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
               with:
                   apiToken: ${{ secrets.CF_PAGES_TOKEN }}
                   accountId: ${{ secrets.CF_PAGES_ACCOUNT_ID }}
-                  projectName: ${{ env.SITE == 'staging.element.io' && 'element-web-staging' || 'element-web' }}
-                  directory: _deploy
+                  command: pages deploy _deploy --project-name ${{ env.SITE == 'staging.element.io' && 'element-web-staging' || 'element-web' }} --branch main
                   gitHubToken: ${{ secrets.GITHUB_TOKEN }}
-                  branch: main

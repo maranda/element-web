@@ -5,25 +5,29 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-import React from "react";
-
-import type { Meta, StoryFn } from "@storybook/react-vite";
+import preview from "../../../.storybook/preview";
 import { Clock } from "./Clock";
 
-export default {
+const meta = preview.meta({
     title: "Audio/Clock",
     component: Clock,
     tags: ["autodocs"],
     args: {
         seconds: 20,
     },
-} as Meta<typeof Clock>;
+});
 
-const Template: StoryFn<typeof Clock> = (args) => <Clock {...args} />;
+export const Default = meta.story();
 
-export const Default = Template.bind({});
+export const LotOfSeconds = meta.story({
+    args: {
+        seconds: 99999999999999,
+    },
+});
 
-export const LotOfSeconds = Template.bind({});
-LotOfSeconds.args = {
-    seconds: 99999999999999,
-};
+export const SingleDigitMinutes = meta.story({
+    args: {
+        seconds: 100,
+        minutesMinLength: 1,
+    },
+});

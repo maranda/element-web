@@ -5,13 +5,13 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
+import preview from "../../../.storybook/preview";
 import React from "react";
 import { useArgs } from "storybook/preview-api";
 
 import { SeekBar } from "./SeekBar";
-import type { Meta, StoryFn } from "@storybook/react-vite";
 
-export default {
+const meta = preview.meta({
     title: "Audio/SeekBar",
     component: SeekBar,
     tags: ["autodocs"],
@@ -23,16 +23,16 @@ export default {
     args: {
         value: 50,
     },
-} as Meta<typeof SeekBar>;
+    render: function Render(args) {
+        const [, updateArgs] = useArgs();
+        return <SeekBar onChange={(evt) => updateArgs({ value: parseInt(evt.target.value, 10) })} {...args} />;
+    },
+});
 
-const Template: StoryFn<typeof SeekBar> = (args) => {
-    const [, updateArgs] = useArgs();
-    return <SeekBar onChange={(evt) => updateArgs({ value: parseInt(evt.target.value, 10) })} {...args} />;
-};
+export const Default = meta.story();
 
-export const Default = Template.bind({});
-
-export const Disabled = Template.bind({});
-Disabled.args = {
-    disabled: true,
-};
+export const Disabled = meta.story({
+    args: {
+        disabled: true,
+    },
+});

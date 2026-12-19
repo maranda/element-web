@@ -1,0 +1,50 @@
+{
+    "fill": "automatic",
+    "groups": [
+        {
+            "layers": [
+                {
+                    "glass": false,
+                    "hidden-specializations": [
+                        {
+                            "value": false
+                        },
+                        {
+                            "appearance": "dark",
+                            "value": true
+                        }
+                    ],
+                    "image-name": "element.png",
+                    "name": "element"
+                },
+                {
+                    "glass": false,
+                    "hidden-specializations": [
+                        {
+                            "value": true
+                        },
+                        {
+                            "appearance": "dark",
+                            "value": false
+                        }
+                    ],
+                    "image-name": "element-dark.png",
+                    "name": "element-dark"
+                }
+            ],
+            "name": "Figma",
+            "shadow": {
+                "kind": "none",
+                "opacity": 0.5
+            },
+            "specular": false,
+            "translucency": {
+                "enabled": false,
+                "value": 0.5
+            }
+        }
+    ],
+    "supported-platforms": {
+        "squares": ["macOS"]
+    }
+}
