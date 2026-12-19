@@ -6,6 +6,7 @@ FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.28.0@sha256:197e2c8e9860be69
 
 # Builder
 FROM --platform=$BUILDPLATFORM node:26-trixie@sha256:f7efbd697621b9f37c18767f5e02f116b2301818fb967b56ee7c049fa5d64be4 AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends git jq && rm -rf /var/lib/apt/lists/*
 
 COPY --from=pnpm /opt/pnpm /opt/pnpm
 RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
