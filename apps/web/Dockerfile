@@ -12,7 +12,7 @@ COPY --from=pnpm /opt/pnpm /opt/pnpm
 RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
 
 # Support custom branch of the js-sdk. This also helps us build images of element-web develop.
-ARG USE_CUSTOM_SDKS=false
+ARG USE_CUSTOM_SDKS=true
 ARG JS_SDK_REPO="https://github.com/maranda/matrix-js-sdk.git"
 ARG JS_SDK_BRANCH="aria-net"
 
@@ -55,7 +55,7 @@ RUN rm -rf /usr/share/nginx/html \
 USER nginx
 
 # HTTP listen port
-ENV ELEMENT_WEB_PORT=80
+ENV ELEMENT_WEB_PORT=8080
 
 HEALTHCHECK --start-period=5s CMD wget -q --spider http://localhost:$ELEMENT_WEB_PORT/config.json
 
